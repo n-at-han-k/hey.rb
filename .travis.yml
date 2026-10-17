@@ -1,0 +1,4 @@
+dist: bionic
+language: ruby
+rvm:
+  - "3.4"
