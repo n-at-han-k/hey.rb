@@ -9,12 +9,22 @@
 
         # The Gemfile says `gemspec`, so Gemfile.lock records hey.rb as a path
         # gem at ".". bundlerEnv resolves in a store directory holding only the
-        # Gemfile and the lockfile, so the gemspec -- and the version file it
-        # reads -- have to be put there too.
+        # Gemfile and the lockfile, so the gemspec has to be put there too.
+        #
+        # Bundler evaluates a path gem's gemspec in the running process, so the
+        # store copy must not define Hey::VERSION: the real lib/hey/version.rb
+        # on RUBYLIB is a different file, gets required a second time, and Ruby
+        # warns that the constant was already initialized. The version is read
+        # out at build time and substituted in as a literal instead, which also
+        # keeps the `require_relative` from needing a version.rb in the store.
         gemspecFiles = pkgs.runCommand "hey-rb-gemspec" { } ''
-          mkdir -p $out/lib/hey
-          cp ${./hey.rb.gemspec}     $out/hey.rb.gemspec
-          cp ${./lib/hey/version.rb} $out/lib/hey/version.rb
+          mkdir -p $out/lib
+          version=$(sed -n 's/.*VERSION *= *"\([^"]*\)".*/\1/p' ${./lib/hey/version.rb})
+          test -n "$version"
+          sed -e '/^require_relative "lib\/hey\/version"$/d' \
+              -e "s|Hey::VERSION|\"$version\"|" \
+              ${./hey.rb.gemspec} > $out/hey.rb.gemspec
+          grep -q 'spec.version = "'"$version"'"' $out/hey.rb.gemspec
         '';
 
         gems = pkgs.bundlerEnv {
